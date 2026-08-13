@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { listAllAllocations, listAssets, listUsers } from "@/lib/models";
 import { allocateAssetAction, returnAllocationAction } from "@/app/actions/allocations";
+import SubmitButton from "@/components/SubmitButton";
+import Toast from "@/components/Toast";
 
 function formatDate(ts: number | null) {
   if (!ts) return "-";
@@ -10,10 +12,18 @@ function formatDate(ts: number | null) {
 export default async function AdminAllocationsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; allocated?: string; returned?: string }>;
+  searchParams: Promise<{
+    error?: string;
+    allocated?: string;
+    returned?: string;
+    q?: string;
+    sort?: string;
+  }>;
 }) {
   const query = await searchParams;
-  const allocations = await listAllAllocations();
+  const q = query.q || undefined;
+  const sort = query.sort || "allocated_desc";
+  const allocations = await listAllAllocations({ q, sort });
   const active = allocations.filter((a) => !a.returned_at);
   const availableAssets = await listAssets({ status: "AVAILABLE" });
   const users = await listUsers();
@@ -23,20 +33,10 @@ export default async function AdminAllocationsPage({
       <h1 className="text-xl font-semibold text-slate-900 mb-1">Allocations</h1>
       <p className="text-sm text-slate-500 mb-6">Assign assets to staff and track availability.</p>
 
-      {query.error && (
-        <div className="mb-4 rounded-md bg-red-50 border border-red-200 text-red-800 text-sm px-3 py-2">
-          {query.error}
-        </div>
-      )}
-      {query.allocated && (
-        <div className="mb-4 rounded-md bg-green-50 border border-green-200 text-green-800 text-sm px-3 py-2">
-          Asset allocated.
-        </div>
-      )}
+      {query.error && <Toast key={query.error} type="error" message={query.error} />}
+      {query.allocated && <Toast type="success" message="Asset allocated." />}
       {query.returned && (
-        <div className="mb-4 rounded-md bg-green-50 border border-green-200 text-green-800 text-sm px-3 py-2">
-          Asset marked as returned and made available.
-        </div>
+        <Toast type="success" message="Asset marked as returned and made available." />
       )}
 
       <div className="bg-white border border-slate-200 rounded-lg p-5 mb-6">
@@ -71,12 +71,12 @@ export default async function AdminAllocationsPage({
             </select>
           </div>
           <div>
-            <button
-              type="submit"
+            <SubmitButton
+              pendingLabel="Allocating…"
               className="w-full bg-slate-900 text-white rounded-md px-4 py-1.5 text-sm font-medium hover:bg-slate-800 transition"
             >
               Allocate
-            </button>
+            </SubmitButton>
           </div>
           <div className="sm:col-span-4">
             <label className="block text-xs font-medium text-slate-500 mb-1">Notes (optional)</label>
@@ -90,6 +90,44 @@ export default async function AdminAllocationsPage({
           <p className="text-xs text-slate-400 mt-2">No assets are currently available to allocate.</p>
         )}
       </div>
+
+      <form className="bg-white border border-slate-200 rounded-lg p-4 mb-6 grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
+        <div className="col-span-2">
+          <label className="block text-xs font-medium text-slate-500 mb-1">Search</label>
+          <input
+            name="q"
+            defaultValue={q || ""}
+            placeholder="Asset, holder name or email…"
+            className="w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-slate-500 mb-1">Sort by</label>
+          <select
+            name="sort"
+            defaultValue={sort}
+            className="w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm bg-white"
+          >
+            <option value="allocated_desc">Allocated (newest first)</option>
+            <option value="allocated_asc">Allocated (oldest first)</option>
+            <option value="asset_asc">Asset name (A–Z)</option>
+            <option value="holder_asc">Holder name (A–Z)</option>
+          </select>
+        </div>
+        <div className="flex gap-2">
+          <button
+            type="submit"
+            className="bg-slate-900 text-white rounded-md px-4 py-1.5 text-sm font-medium hover:bg-slate-800 transition"
+          >
+            Apply
+          </button>
+          {(q || query.sort) && (
+            <Link href="/admin/allocations" className="text-sm text-slate-500 hover:text-slate-900 self-center">
+              Clear
+            </Link>
+          )}
+        </div>
+      </form>
 
       <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         <h2 className="text-sm font-semibold text-slate-900 px-5 py-3 border-b border-slate-200">
@@ -120,9 +158,9 @@ export default async function AdminAllocationsPage({
                   <form action={returnAllocationAction}>
                     <input type="hidden" name="allocationId" value={a.id} />
                     <input type="hidden" name="assetId" value={a.asset_id} />
-                    <button type="submit" className="text-slate-500 hover:text-slate-900 underline">
+                    <SubmitButton pendingLabel="…" className="text-slate-500 hover:text-slate-900 underline">
                       Mark returned
-                    </button>
+                    </SubmitButton>
                   </form>
                 </td>
               </tr>
